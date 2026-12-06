@@ -4,6 +4,7 @@ import traceback
 import streamlit as st
 
 from html import escape
+from datetime import datetime, timezone
 from dotenv import load_dotenv
 from autenticacion import iniciar_sesion, cerrar_sesion
 from cliente_mcp import preguntar_chatbot
@@ -183,10 +184,8 @@ st.markdown("""
 # ==========================================
 
 if "usuario" not in st.session_state:
-
     iniciar_sesion()
     st.stop()
-
 
 usuario = st.session_state["usuario"]
 
@@ -196,15 +195,10 @@ usuario = st.session_state["usuario"]
 # ==========================================
 
 if usuario.get("rol") != "estudiante":
-
-    st.warning(
-        "Esta versión está destinada a estudiantes."
-    )
-
+    st.warning("Esta versión está destinada a estudiantes.")
     if st.button("Cerrar sesión"):
         cerrar_sesion()
         st.stop()
-
     st.stop()
 
 
@@ -257,7 +251,6 @@ premium = False
 plan_disponible = False
 try:
     registros = supabase.table("suscripciones").select("plan_id,estado,fecha_vencimiento").eq("usuario_id", identidad.id).execute().data
-    from datetime import datetime, timezone
     for registro in registros:
         vencimiento = registro.get("fecha_vencimiento")
         vigente = not vencimiento or datetime.fromisoformat(vencimiento.replace("Z", "+00:00")) > datetime.now(timezone.utc)
@@ -273,11 +266,7 @@ except Exception:
 # ==========================================
 
 if not os.getenv("GEMINI_API_KEY"):
-
-    st.error(
-        "El asistente académico no está configurado."
-    )
-
+    st.error("El asistente académico no está configurado.")
     st.stop()
 
 
@@ -286,17 +275,10 @@ if not os.getenv("GEMINI_API_KEY"):
 # ==========================================
 
 if "mensajes" not in st.session_state:
-
     st.session_state["mensajes"] = []
 
-
-nombre = escape(
-    str(usuario.get("nombre") or "Estudiante")
-)
-
-correo = escape(
-    str(usuario.get("correo") or "")
-)
+nombre = escape(str(usuario.get("nombre") or "Estudiante"))
+correo = escape(str(usuario.get("correo") or ""))
 
 
 # ==========================================
@@ -306,12 +288,9 @@ correo = escape(
 with st.sidebar:
 
     st.markdown("## 🎓 EduControl IA")
-
     st.caption("Portal académico inteligente")
-
     st.divider()
 
-   
     st.markdown(f"""
 <div class="perfil">
 <div class="perfil-icono">👤</div>
@@ -322,16 +301,14 @@ with st.sidebar:
 <div class="estado">● Sesión activa</div>
 """, unsafe_allow_html=True)
 
-
     st.divider()
 
     st.subheader("📚 Servicios académicos")
-
     st.markdown("""
-    - Consulta de calificaciones.
-    - Promedio general.
-    - Perfil académico.
-    - Recomendaciones personalizadas.
+- Consulta de calificaciones.
+- Promedio general y rendimiento.
+- Perfil académico y suscripción.
+- Recomendaciones personalizadas.
     """)
 
     st.divider()
@@ -352,85 +329,46 @@ with st.sidebar:
         st.markdown("- Análisis avanzado del rendimiento.\n- Recomendaciones académicas avanzadas.")
     else:
         st.caption("Plan actual: Gratuito")
-
         st.markdown("### EduControl IA Premium")
-
         st.markdown("**$49.00 MXN / mes**")
-
         st.markdown("""
-        - Análisis avanzado del rendimiento.
-        - Recomendaciones académicas avanzadas.
+- Análisis avanzado del rendimiento.
+- Recomendaciones académicas avanzadas.
         """)
 
-        if st.button(
-            "💳 Contratar Premium",
-            key="contratar_premium"
-        ):
-
+        if st.button("💳 Contratar Premium", key="contratar_premium"):
             try:
-
                 with st.spinner("Conectando con Stripe..."):
-
-                    sesion = (
-                        st.session_state["supabase"]
-                        .auth.get_session()
-                    )
-
+                    sesion = st.session_state["supabase"].auth.get_session()
                     if sesion is None:
-
-                        st.warning(
-                            "Tu sesión ha expirado."
-                        )
-
+                        st.warning("Tu sesión ha expirado.")
                     else:
-
                         enlace_pago = crear_sesion_pago(
                             correo=usuario["correo"],
                             estudiante_id=usuario["estudiante_id"]
                         )
-
                         st.session_state["enlace_pago"] = enlace_pago
-
             except Exception:
-
                 traceback.print_exc()
-
-                st.error(
-                    "No se pudo generar el enlace de pago."
-                )
+                st.error("No se pudo generar el enlace de pago.")
 
         if st.session_state.get("enlace_pago"):
-
-            st.link_button(
-                "Continuar al pago",
-                st.session_state["enlace_pago"]
-            )
+            st.link_button("Continuar al pago", st.session_state["enlace_pago"])
 
     st.caption("🔒 Stripe | Entorno de pruebas")
-
     st.divider()
 
-    if st.button(
-        "🗑️ Limpiar conversación",
-        key="limpiar"
-    ):
-
+    if st.button("🗑️ Limpiar conversación", key="limpiar"):
         st.session_state["mensajes"] = []
         st.rerun()
 
-    if st.button(
-        "🚪 Cerrar sesión",
-        key="salir"
-    ):
-
+    if st.button("🚪 Cerrar sesión", key="salir"):
         st.session_state.pop("mensajes", None)
         st.session_state.pop("enlace_pago", None)
-
         cerrar_sesion()
         st.stop()
 
     st.divider()
-
     st.caption("EduControl IA | Versión 1.0")
 
 
@@ -445,64 +383,36 @@ st.markdown(f"""
 </div>
 """, unsafe_allow_html=True)
 
+
 # ==========================================
 # BOTONES DE CONSULTAS RÁPIDAS
 # ==========================================
 
 st.subheader("⚡ Consultas rápidas")
 
-col1, col2, col3, col4 = st.columns(4)
+col1, col2, col3, col4, col5 = st.columns(5)
 
 pregunta_rapida = None
 
 with col1:
-
-    if st.button(
-        "📋 Mis calificaciones",
-        key="calificaciones"
-    ):
-
-        pregunta_rapida = (
-            "¿Cuáles son mis calificaciones?"
-        )
-
+    if st.button("📋 Calificaciones", key="calificaciones"):
+        pregunta_rapida = "¿Cuáles son mis calificaciones actuales?"
 
 with col2:
-
-    if st.button(
-        "📊 Mi promedio",
-        key="promedio"
-    ):
-
-        pregunta_rapida = (
-            "¿Cuál es mi promedio general?"
-        )
-
+    if st.button("📊 Mi promedio", key="promedio"):
+        pregunta_rapida = "¿Cuál es mi promedio general?"
 
 with col3:
-
-    if st.button(
-        "👤 Mi perfil",
-        key="perfil"
-    ):
-
-        pregunta_rapida = (
-            "¿Cuál es mi perfil académico?"
-        )
-
+    if st.button("📈 Rendimiento", key="recomendaciones"):
+        pregunta_rapida = "Analiza mi rendimiento académico, dime cuál es mi mejor materia, cuál debo reforzar y qué recomendaciones me das."
 
 with col4:
+    if st.button("👤 Mi perfil", key="perfil"):
+        pregunta_rapida = "¿Cuáles son los datos de mi perfil académico?"
 
-    if st.button(
-        "💡 Recomendaciones",
-        key="recomendaciones"
-    ):
-
-        pregunta_rapida = (
-            "¿En qué materias necesito mejorar "
-            "y qué recomendaciones me puedes dar?"
-        )
-
+with col5:
+    if st.button("👑 Mi plan", key="mi_plan"):
+        pregunta_rapida = "¿Cuál es el estado de mi suscripción actual y qué planes existen en EduControl IA?"
 
 st.divider()
 
@@ -512,43 +422,20 @@ st.divider()
 # ==========================================
 
 st.subheader("🤖 Asistente académico")
+st.caption("Consulta tu información mediante inteligencia artificial y herramientas MCP.")
 
-st.caption(
-    "Consulta tu información mediante inteligencia "
-    "artificial y herramientas MCP."
-)
-
-
-# Mensaje inicial
 if not st.session_state["mensajes"]:
-
-    with st.chat_message(
-        "assistant",
-        avatar="🤖"
-    ):
-
+    with st.chat_message("assistant", avatar="🤖"):
         st.markdown(
             "¡Hola! Soy **EduControl IA**, "
             "tu asistente académico inteligente. "
             "Puedo ayudarte a consultar tus calificaciones, "
-            "conocer tu promedio y mejorar tu desempeño."
+            "analizar tu rendimiento, revisar tu suscripción y mejorar tu desempeño."
         )
 
-
-# Mostrar historial
 for mensaje in st.session_state["mensajes"]:
-
-    avatar = (
-        "🤖"
-        if mensaje["role"] == "assistant"
-        else "👤"
-    )
-
-    with st.chat_message(
-        mensaje["role"],
-        avatar=avatar
-    ):
-
+    avatar = "🤖" if mensaje["role"] == "assistant" else "👤"
+    with st.chat_message(mensaje["role"], avatar=avatar):
         st.markdown(mensaje["content"])
 
 
@@ -556,10 +443,7 @@ for mensaje in st.session_state["mensajes"]:
 # ENTRADA DEL USUARIO
 # ==========================================
 
-pregunta_escrita = st.chat_input(
-    "Escribe tu pregunta académica..."
-)
-
+pregunta_escrita = st.chat_input("Escribe tu pregunta académica...")
 pregunta = pregunta_rapida or pregunta_escrita
 
 
@@ -568,64 +452,33 @@ pregunta = pregunta_rapida or pregunta_escrita
 # ==========================================
 
 if pregunta:
-
     st.session_state["mensajes"].append({
         "role": "user",
         "content": pregunta
     })
 
-    with st.chat_message(
-        "user",
-        avatar="👤"
-    ):
-
+    with st.chat_message("user", avatar="👤"):
         st.markdown(pregunta)
 
-    with st.chat_message(
-        "assistant",
-        avatar="🤖"
-    ):
-
-        with st.spinner(
-            "EduControl IA está analizando tu consulta..."
-        ):
-
+    with st.chat_message("assistant", avatar="🤖"):
+        with st.spinner("EduControl IA está analizando tu consulta..."):
             try:
-
-                sesion = (
-                    st.session_state["supabase"]
-                    .auth.get_session()
-                )
-
+                sesion = st.session_state["supabase"].auth.get_session()
                 if sesion is None:
-
-                    respuesta = (
-                        "Tu sesión ha expirado. "
-                        "Cierra sesión e inicia nuevamente."
-                    )
-
+                    respuesta = "Tu sesión ha expirado. Cierra sesión e inicia nuevamente."
                 else:
-
                     token = sesion.access_token
-
                     respuesta = preguntar_chatbot(
                         pregunta,
                         token,
-                        usuario["estudiante_id"]
+                        usuario["estudiante_id"],
+                        es_premium=premium
                     )
-
             except Exception:
-
                 traceback.print_exc()
-
-                respuesta = (
-                    "Ocurrió un problema al realizar "
-                    "la consulta. Por favor, inténtalo "
-                    "nuevamente."
-                )
+                respuesta = "Ocurrió un problema al realizar la consulta. Por favor, inténtalo nuevamente."
 
         st.markdown(respuesta)
-
         st.session_state["mensajes"].append({
             "role": "assistant",
             "content": respuesta
@@ -638,11 +491,9 @@ if pregunta:
 
 st.divider()
 
-
 st.markdown("""
 <div class="pie-pagina">
 EduControl IA © 2026<br>
 Desarrollado con Python, Streamlit, Gemini IA, MCP, Supabase y SQLite.
 </div>
 """, unsafe_allow_html=True)
-

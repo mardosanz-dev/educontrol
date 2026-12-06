@@ -1,4 +1,3 @@
-
 # 🎓 EduControl IA
 
 ## Descripción del proyecto
@@ -21,16 +20,18 @@ mediante inteligencia artificial.
 ## Características implementadas
 
 - Autenticación de usuarios mediante Supabase Auth.
-- Inicio y cierre de sesión.
+- Inicio y cierre de sesión con protección por límite de intentos fallidos.
 - Consulta de calificaciones.
 - Cálculo del promedio general.
+- Análisis integral del rendimiento académico (mejor materia, área a reforzar y materias en riesgo).
 - Consulta del perfil académico.
-- Recomendaciones académicas personalizadas.
-- Control de acceso por estudiante.
-- Integración de herramientas mediante MCP.
+- Consulta del estado de suscripción y catálogo de planes disponibles.
+- Recomendaciones académicas personalizadas según el plan activo del estudiante.
+- Control de acceso por estudiante y validación de sesión.
+- Integración de 7 herramientas mediante MCP conectadas a SQLite y Supabase.
 - Modelo de inteligencia artificial de respaldo automático.
 - Manejo de errores y disponibilidad del servicio.
-- Interfaz gráfica desarrollada con Streamlit.
+- Interfaz gráfica desarrollada con Streamlit con botones de consulta rápida.
 - Integración de pagos mediante Stripe Checkout.
 - Contratación de suscripciones en un entorno de pruebas.
 - Verificación de pagos e identidad del comprador.
@@ -73,8 +74,10 @@ El estudiante inicia sesión mediante Supabase Auth y realiza
 consultas desde la interfaz de Streamlit.
 
 El cliente MCP establece la comunicación entre Gemini y el
-servidor MCP, permitiendo consultar información académica
-almacenada en SQLite.
+servidor MCP, inyectando el contexto autorizado del estudiante
+(`estudiante_id`, token de sesión y estado de suscripción) para
+consultar información académica almacenada en SQLite y datos
+de suscripción en Supabase.
 
 Supabase almacena los perfiles, planes y suscripciones.
 
@@ -84,15 +87,20 @@ la suscripción correspondiente en Supabase.
 
 ## Herramientas MCP
 
-| Herramienta | Descripción |
-|---|---|
-| comprobar_servidor | Comprueba la disponibilidad del servidor MCP. |
-| consultar_calificaciones | Obtiene las calificaciones del estudiante autorizado. |
-| calcular_promedio | Calcula el promedio general del estudiante. |
-| consultar_perfil | Consulta la información del perfil académico. |
+El servidor MCP cuenta con **7 herramientas** conectadas a las dos bases de datos del sistema (`SQLite` y `Supabase`):
 
-Las herramientas académicas cuentan con validaciones de
-identidad y permisos para evitar consultas no autorizadas.
+| Herramienta | Base de datos | Descripción |
+|---|---|---|
+| `comprobar_servidor` | Sistema MCP | Comprueba la disponibilidad del servidor MCP. |
+| `consultar_perfil` | Supabase | Consulta la información del perfil académico del usuario autenticado. |
+| `consultar_calificaciones` | SQLite | Obtiene las calificaciones del estudiante autorizado. |
+| `calcular_promedio` | SQLite | Calcula el promedio general del estudiante. |
+| `analizar_rendimiento` | SQLite | Analiza fortalezas, materia a reforzar, materias en riesgo y estatus académico. |
+| `consultar_suscripcion` | Supabase | Consulta el plan activo (`Gratuito` o `Premium`), estado y vencimiento. |
+| `consultar_planes` | Supabase | Lista los planes y precios disponibles en EduControl IA. |
+
+Las herramientas académicas y de suscripción cuentan con validaciones de
+identidad y permisos para evitar consultas sin sesión activa o de otros estudiantes.
 
 ## Bases de datos
 
@@ -119,7 +127,7 @@ Tablas principales:
 ## Modelos de inteligencia artificial
 
 - Modelo principal: `gemini-3.5-flash-lite`.
-- Modelo de respaldo: `gemini-3.5-flash`.
+- Modelos de respaldo: `gemini-3.5-flash`, `gemini-2.5-flash`, `gemini-2.0-flash`.
 
 El sistema utiliza un modelo alternativo cuando el modelo
 principal presenta determinados errores de disponibilidad.
@@ -131,12 +139,8 @@ principal presenta determinados errores de disponibilidad.
 | Gratuito | $0.00 MXN | Consultas académicas básicas |
 | Premium | $49.00 MXN al mes | Análisis y recomendaciones avanzadas |
 
-Actualmente se encuentra implementada la contratación,
-verificación, almacenamiento y visualización de la
-suscripción Premium.
-
-La diferenciación efectiva de las funcionalidades según
-el plan contratado se encuentra pendiente de implementación.
+El chatbot recibe el estado real de la suscripción del estudiante
+(`Gratuito` o `Premium`) mediante contexto autorizado y herramientas MCP.
 
 ## Integración con Stripe
 
@@ -152,7 +156,7 @@ El flujo de contratación es el siguiente:
 5. Stripe redirige al estudiante a EduControl IA.
 6. El sistema verifica el pago y la identidad del comprador.
 7. La suscripción se registra en Supabase.
-8. La interfaz muestra el estado de la suscripción.
+8. La interfaz y el asistente reflejan el estado activo de la suscripción.
 
 No se realizan cargos con dinero real.
 
@@ -182,12 +186,15 @@ EduControl-IA/
 ├── servidor_mcp.py
 ├── pagos.py
 ├── suscripciones.py
+├── supabase_schema.sql
+├── prueba_avance3.py
 ├── prueba_gemini.py
 ├── prueba_login.py
 ├── prueba_mcp_supabase.py
 ├── prueba_stripe.py
 ├── prueba_verificar_pago.py
 ├── prueba_suscripcion.py
+├── evidencias/
 ├── requirements.txt
 ├── .env.example
 ├── .gitignore
@@ -236,6 +243,7 @@ SUPABASE_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 STRIPE_SECRET_KEY=
 STRIPE_PRICE_ID=
+URL_APP=http://localhost:8501
 ```
 
 | Variable | Descripción |
@@ -246,6 +254,7 @@ STRIPE_PRICE_ID=
 | SUPABASE_SERVICE_ROLE_KEY | Clave administrativa de uso exclusivo del servidor |
 | STRIPE_SECRET_KEY | Clave secreta de Stripe en modo de prueba |
 | STRIPE_PRICE_ID | Identificador del precio del plan Premium |
+| URL_APP | URL base de la aplicación para redirecciones de Stripe (por defecto `http://localhost:8501`) |
 
 Las credenciales deben obtenerse de los servicios
 correspondientes y mantenerse fuera del repositorio.
@@ -268,7 +277,6 @@ previamente configurado con:
 
 El evaluador deberá utilizar un entorno autorizado o
 configurar su propio proyecto con la estructura requerida.
-
 
 La estructura de la base de datos se encuentra disponible
 en el archivo `supabase_schema.sql`.
@@ -316,15 +324,16 @@ http://localhost:8501
 El sistema incorpora las siguientes medidas de seguridad:
 
 - Autenticación mediante Supabase Auth.
-- Validación de identidad del estudiante.
+- Protección contra intentos fallidos repetidos en el inicio de sesión (`MAX_INTENTOS_LOGIN = 5`).
+- Validación de identidad y rol del estudiante.
 - Restricción de acceso a información académica ajena.
-- Validación de roles de usuario.
 - Políticas Row Level Security (RLS) en Supabase.
 - Verificación del estado del pago mediante la API de Stripe.
 - Validación del correo y del identificador del estudiante.
 - Validación del producto y precio contratado.
 - Validación del estado de la suscripción.
 - Protección de credenciales mediante variables de entorno.
+- Ocultamiento de errores internos del servidor en la interfaz de autenticación.
 - Uso exclusivo del entorno de pruebas para los pagos.
 
 Los archivos con credenciales y los entornos virtuales
@@ -334,15 +343,17 @@ no deben incluirse en el repositorio.
 
 | Prueba | Resultado |
 |---|---|
-| Inicio de sesión válido | Exitosa |
+| Inicio de sesión válido y bloqueo por intentos fallidos | Exitosa |
 | Conexión con Supabase | Exitosa |
 | Conexión con Gemini | Exitosa |
 | Funcionamiento del modelo de respaldo | Exitosa |
-| Comunicación con el servidor MCP | Exitosa |
+| Comunicación con el servidor MCP (7 herramientas) | Exitosa |
 | Consulta de calificaciones | Exitosa |
 | Cálculo del promedio | Exitosa |
+| Análisis integral de rendimiento académico | Exitosa |
 | Consulta del perfil | Exitosa |
-| Recomendaciones académicas | Exitosa |
+| Consulta de suscripción activa y catálogo de planes | Exitosa |
+| Recomendaciones académicas contextualizadas | Exitosa |
 | Restricción de información de otros estudiantes | Exitosa |
 | Conexión con Stripe | Exitosa |
 | Generación de sesión de pago | Exitosa |
@@ -355,6 +366,12 @@ no deben incluirse en el repositorio.
 | Funcionamiento del chatbot después de integrar Stripe | Exitosa |
 
 ## Ejecución de pruebas
+
+### Prueba integral del Avance 3 (7 herramientas MCP, seguridad y bases de datos)
+
+```powershell
+python prueba_avance3.py
+```
 
 ### Inteligencia artificial
 
@@ -411,14 +428,14 @@ caso, un usuario de prueba o una sesión de Stripe.
 - [x] Visualización del plan contratado.
 - [x] Documentación inicial del proyecto.
 
-### Funcionalidades pendientes
+### Avance 3
 
-- [ ] Diferenciación de funcionalidades por plan.
-- [ ] Restricción de herramientas Premium.
-- [ ] Implementación de webhooks de Stripe.
-- [ ] Sincronización de renovaciones y cancelaciones.
-- [ ] Gestión de vencimientos de suscripciones.
-- [ ] Pruebas finales del sistema.
+- [x] Servidor MCP ampliado a 7 herramientas conectadas a SQLite y Supabase.
+- [x] Chatbot con contexto autorizado del usuario y estado de suscripción.
+- [x] Interfaz actualizada con consultas rápidas de rendimiento, perfil y suscripción.
+- [x] Refuerzo de seguridad básica en autenticación y control de acceso MCP.
+- [x] Script automatizado de pruebas integrales (`prueba_avance3.py`).
+- [x] Documentación actualizada del proyecto y evidencias de ejecución.
 
 ## Integrantes
 
@@ -427,7 +444,7 @@ caso, un usuario de prueba o una sesión de Stripe.
 
 ## Versión
 
-1.0.0 - Avance 2
+1.1.0 - Avance 3
 
 ## Aviso
 

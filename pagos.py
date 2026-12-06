@@ -10,7 +10,7 @@ stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 
 PRICE_ID = os.getenv("STRIPE_PRICE_ID")
 
-URL_APP = "http://localhost:8501"
+URL_APP = os.getenv("URL_APP", "http://localhost:8501").rstrip("/")
 
 
 # ==========================================
@@ -79,22 +79,18 @@ def verificar_pago(session_id, estudiante_id, correo):
         expand=["subscription", "line_items"]
     )
 
-    # Verificar entorno de pruebas
     if sesion.livemode:
         raise ValueError("No se permiten pagos reales.")
 
-    # Verificar tipo de operación
     if sesion.mode != "subscription":
         raise ValueError("La operación no es una suscripción.")
 
-    # Verificar que el pago se completó
     if sesion.status != "complete":
         raise ValueError("La sesión de pago no está completa.")
 
     if sesion.payment_status != "paid":
         raise ValueError("El pago no ha sido confirmado.")
 
-    # Verificar identidad del estudiante
     if sesion.client_reference_id != str(estudiante_id):
         raise ValueError("El pago pertenece a otro estudiante.")
 
@@ -103,13 +99,11 @@ def verificar_pago(session_id, estudiante_id, correo):
     if metadata.get("estudiante_id") != str(estudiante_id):
         raise ValueError("El identificador del estudiante no coincide.")
 
-    # Verificar correo electrónico
     correo_pago = sesion.customer_details.email
 
     if not correo_pago or correo_pago.lower() != correo.lower():
         raise ValueError("El correo electrónico no coincide.")
 
-    # Verificar producto contratado
     productos = sesion.line_items.data
 
     if (
@@ -120,7 +114,6 @@ def verificar_pago(session_id, estudiante_id, correo):
     ):
         raise ValueError("El precio contratado no es válido.")
 
-    # Verificar estado de la suscripción
     suscripcion = sesion.subscription
 
     if not suscripcion or suscripcion.status != "active":
