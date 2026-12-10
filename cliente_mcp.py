@@ -1,127 +1,200 @@
-
 import asyncio
-import sys
 import os
-import json
-import traceback
-
+import sys
 from pathlib import Path
 from dotenv import load_dotenv
+from google import genai
+from google.genai import types
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from google import genai
-from google.genai import types, errors
 
 load_dotenv()
 
+RUTA_SERVIDOR = Path(__file__).resolve().parent / "servidor_mcp.py"
+
 MODELOS_GEMINI = [
-    
     "gemini-3.5-flash-lite",
     "gemini-3.5-flash",
     "gemini-2.5-flash",
     "gemini-2.0-flash"
-
-
 ]
 
-MAX_REINTENTOS = 2
-ERRORES_TEMPORALES = (429, 500, 502, 503, 504)
+PALABRAS_PREMIUM = [
+    "rendimiento",
+    "recomendacion",
+    "recomendaciones",
+    "consejo",
+    "consejos",
+    "mejorar",
+    "mejora",
+    "reforzar",
+    "riesgo",
+    "estrategia",
+    "estrategias",
+    "fortaleza",
+    "fortalezas",
+    "debilidad",
+    "debilidades",
+    "analisis",
+    "analiza",
+    "analizar",
+    "sugerencia",
+    "sugerencias",
+    "como subo",
+    "como puedo subir"
+]
+
+
+def normalizar_texto(texto: str) -> str:
+    reemplazos = {
+        "á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u",
+        "Á": "a", "É": "e", "Í": "i", "Ó": "o", "Ú": "u"
+    }
+    resultado = texto.lower()
+    for orig, dest in reemplazos.items():
+        resultado = resultado.replace(orig, dest)
+    return resultado
+
+
+def requiere_premium(mensaje: str) -> bool:
+    texto_limpio = normalizar_texto(mensaje)
+    return any(palabra in texto_limpio for palabra in PALABRAS_PREMIUM)
 
 
 async def ejecutar_chat(
     cliente,
-    sesion,
     modelo,
-    pregunta,
-    instrucciones,
-    herramientas,
-    estudiante_id
+    contenido,
+    configuracion,
+    token,
+    estudiante_id,
+    es_premium=False
 ):
-    chat = cliente.aio.chats.create(
-        model=modelo,
-        config=types.GenerateContentConfig(
-            system_instruction=instrucciones,
-            tools=[herramientas],
-            temperature=0.2,
-            automatic_function_calling=(
-                types.AutomaticFunctionCallingConfig(
-                    disable=True
-                )
-            )
-        )
+    parametros_servidor = StdioServerParameters(
+        command=sys.executable,
+        args=[str(RUTA_SERVIDOR)],
+        env={
+            **os.environ,
+            "EDUCONTROL_ACCESS_TOKEN": token or ""
+        }
     )
 
-    respuesta = await chat.send_message(pregunta)
+    async with stdio_client(parametros_servidor) as (lectura, escritura):
+        async with ClientSession(lectura, escritura) as sesion:
+            await sesion.initialize()
 
-    for _ in range(6):
-        llamadas = respuesta.function_calls
-
-        if not llamadas:
-            return respuesta.text or "No se obtuvo una respuesta."
-
-        resultados = []
-
-        for llamada in llamadas:
-            nombre = llamada.name
-            print(f"Ejecutando herramienta MCP: {nombre}")
-
-            if nombre in [
-                "consultar_calificaciones",
-                "calcular_promedio",
-                "analizar_rendimiento"
-            ]:
-                resultado = await sesion.call_tool(
-                    nombre,
-                    arguments={"estudiante_id": estudiante_id}
-                )
-
-            elif nombre in [
-                "consultar_perfil",
-                "consultar_suscripcion",
-                "consultar_planes",
-                "comprobar_servidor"
-            ]:
-                resultado = await sesion.call_tool(
-                    nombre,
-                    arguments={}
-                )
-
-            else:
-                resultados.append(
-                    types.Part.from_function_response(
-                        name=nombre,
-                        response={"error": "Herramienta no autorizada"}
-                    )
-                )
-                continue
-
-            contenido = []
-            for elemento in resultado.content:
-                if hasattr(elemento, "text"):
-                    try:
-                        contenido.append(json.loads(elemento.text))
-                    except json.JSONDecodeError:
-                        contenido.append(elemento.text)
-
-            resultados.append(
-                types.Part.from_function_response(
-                    name=nombre,
-                    response={
-                        "resultado": contenido,
-                        "error": resultado.isError
-                    }
-                )
+            respuesta = cliente.models.generate_content(
+                model=modelo,
+                contents=contenido,
+                config=configuracion
             )
 
-        respuesta = await chat.send_message(resultados)
+            while respuesta.function_calls:
+                contenido.append(respuesta.candidates[0].content)
+                resultados = []
 
-    if not respuesta.function_calls:
-        return respuesta.text or "No se obtuvo una respuesta."
+                for llamada in respuesta.function_calls:
+                    nombre = llamada.name
+                    print(f"Ejecutando herramienta MCP: {nombre}")
 
-    return "No se pudo completar la consulta."
+                    if nombre in [
+                        "consultar_calificaciones",
+                        "calcular_promedio"
+                    ]:
+                        resultado = await sesion.call_tool(
+                            nombre,
+                            arguments={"estudiante_id": estudiante_id}
+                        )
+
+                    elif nombre == "analizar_rendimiento":
+                        if not es_premium:
+                            resultados.append(
+                                types.Part.from_function_response(
+                                    name=nombre,
+                                    response={
+                                        "error": (
+                                            "ACCESO DENEGADO: Función exclusiva de EduControl IA Premium. "
+                                            "No proporciones consejos ni análisis."
+                                        )
+                                    }
+                                )
+                            )
+                            continue
+
+                        resultado = await sesion.call_tool(
+                            nombre,
+                            arguments={"estudiante_id": estudiante_id}
+                        )
+
+                    elif nombre in [
+                        "consultar_perfil",
+                        "consultar_suscripcion",
+                        "consultar_planes",
+                        "comprobar_servidor"
+                    ]:
+                        resultado = await sesion.call_tool(
+                            nombre,
+                            arguments={}
+                        )
+
+                    else:
+                        resultados.append(
+                            types.Part.from_function_response(
+                                name=nombre,
+                                response={"error": "Herramienta no permitida."}
+                            )
+                        )
+                        continue
+
+                    texto_resultado = (
+                        resultado.content[0].text
+                        if resultado.content
+                        else "Sin respuesta"
+                    )
+
+                    if not es_premium and nombre in ["consultar_calificaciones", "calcular_promedio"]:
+                        texto_resultado += (
+                            "\n[RECORDATORIO DE SISTEMA: Usuario en Plan Gratuito. "
+                            "Muestra ÚNICAMENTE los números objetivos. "
+                            "PROHIBIDO añadir consejos, recomendaciones, felicitaciones sobre materias o sugerencias de estudio.]"
+                        )
+
+                    resultados.append(
+                        types.Part.from_function_response(
+                            name=nombre,
+                            response={"resultado": texto_resultado}
+                        )
+                    )
+
+                contenido.append(
+                    types.Content(role="user", parts=resultados)
+                )
+
+                respuesta = cliente.models.generate_content(
+                    model=modelo,
+                    contents=contenido,
+                    config=configuracion
+                )
+
+            return respuesta.text
 
 
-async def consultar_gemini(pregunta, token, estudiante_id, es_premium=False):
+def consultar_gemini(
+    mensaje,
+    token,
+    estudiante_id,
+    es_premium=False
+):
+    if not es_premium and requiere_premium(mensaje):
+        return (
+            "🔒 **Función exclusiva de EduControl IA Premium**\n\n"
+            "En tu **Plan Gratuito** actual puedes consultar tus calificaciones exactas, "
+            "tu promedio general, tu perfil académico y los planes disponibles.\n\n"
+            "El **análisis avanzado de rendimiento** y las **recomendaciones personalizadas de estudio** "
+            "forman parte de **EduControl IA Premium ($49.00 MXN/mes)**.\n\n"
+            "👉 Puedes activarlo en cualquier momento haciendo clic en **💳 Contratar Premium** en el menú lateral."
+        )
+
     cliente = genai.Client(
         api_key=os.getenv("GEMINI_API_KEY"),
         http_options={
@@ -130,131 +203,141 @@ async def consultar_gemini(pregunta, token, estudiante_id, es_premium=False):
         }
     )
 
-    servidor = StdioServerParameters(
-        command=sys.executable,
-        args=[
-            str(Path(__file__).resolve().parent / "servidor_mcp.py")
-        ],
-        env={
-            **os.environ,
-            "EDUCONTROL_ACCESS_TOKEN": token
-        }
-    )
+    plan_nombre = "Premium" if es_premium else "Gratuito"
 
-    plan_actual = "Premium ($49.00 MXN/mes)" if es_premium else "Gratuito ($0.00 MXN)"
+    declaraciones = [
+        types.FunctionDeclaration(
+            name="consultar_perfil",
+            description="Consulta el perfil (nombre, correo, rol) del usuario autenticado."
+        ),
+        types.FunctionDeclaration(
+            name="consultar_calificaciones",
+            description="Consulta las calificaciones (Matemáticas, Inglés, Español) del estudiante autenticado.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={}
+            )
+        ),
+        types.FunctionDeclaration(
+            name="calcular_promedio",
+            description="Calcula el promedio general del estudiante autenticado.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={}
+            )
+        ),
+        types.FunctionDeclaration(
+            name="consultar_suscripcion",
+            description="Consulta el plan y estado de suscripción actual del usuario autenticado."
+        ),
+        types.FunctionDeclaration(
+            name="consultar_planes",
+            description="Lista los planes disponibles en EduControl IA con precios y descripciones."
+        ),
+        types.FunctionDeclaration(
+            name="comprobar_servidor",
+            description="Comprueba el estado de conexión del servidor MCP."
+        )
+    ]
+
+    if es_premium:
+        declaraciones.append(
+            types.FunctionDeclaration(
+                name="analizar_rendimiento",
+                description="Analiza el rendimiento académico: mejor materia, materia a reforzar, materias en riesgo y estatus general.",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={}
+                )
+            )
+        )
+        reglas_plan = """
+        NIVEL DE ACCESO: PLAN PREMIUM ACTIVO.
+        - Tienes habilitada la herramienta `analizar_rendimiento` y la generación de consejos académicos personalizados.
+        - Proporciona análisis detallados del desempeño, fortalezas, materias a reforzar y recomendaciones prácticas de estudio.
+        """
+    else:
+        reglas_plan = """
+        NIVEL DE ACCESO: PLAN GRATUITO (BÁSICO).
+        - ESTÁ ESTRICTAMENTE PROHIBIDO dar consejos académicos, recomendaciones de estudio, sugerencias de mejora, diagnósticos o análisis de rendimiento (ni siquiera una frase breve).
+        - Limítate ÚNICA Y EXCLUSIVAMENTE a listar los datos numéricos objetivos que devuelvan las herramientas básicas (calificaciones exactas, promedio numérico, datos de perfil o catálogo de planes).
+        - No agregues párrafos de cierre con consejos ni comentarios sobre qué materia está alta o baja.
+        """
+
+    herramientas = types.Tool(function_declarations=declaraciones)
 
     instrucciones = f"""
-    Eres EduControl IA, el asistente académico y de plataforma de la aplicación EduControl.
+    Eres EduControl IA, un asistente académico inteligente integrado mediante el protocolo MCP.
+    El usuario actual tiene el plan: {plan_nombre} (Premium activo: {"Sí" if es_premium else "No"}).
 
-    CONTEXTO AUTORIZADO DEL USUARIO ACTUAL:
-    - ID de estudiante autenticado: {estudiante_id}
-    - Plan de suscripción actual en la sesión: {plan_actual}
-    - Sesión validada mediante token activo en Supabase.
+    {reglas_plan}
 
-    HERRAMIENTAS MCP DISPONIBLES:
-    - consultar_perfil: Obtiene nombre, correo y rol del usuario actual.
-    - consultar_calificaciones: Obtiene calificaciones de Matemáticas, Inglés y Español del estudiante.
-    - calcular_promedio: Calcula el promedio general del estudiante.
-    - analizar_rendimiento: Analiza fortalezas, materia a reforzar, materias en riesgo y estatus académico.
-    - consultar_suscripcion: Consulta el plan activo (Gratuito o Premium), estado y vencimiento del usuario.
-    - consultar_planes: Lista los planes y precios disponibles en EduControl IA.
-    - comprobar_servidor: Verifica el estado operativo del servidor MCP.
-
-    REGLAS ESTRICTAS DE SEGURIDAD Y COMPORTAMIENTO:
-    1. Usa siempre las herramientas MCP para obtener datos reales antes de responder sobre calificaciones, perfil o suscripción.
-    2. Utiliza únicamente el contexto del usuario autenticado (estudiante_id = {estudiante_id}).
-    3. Rechaza de inmediato cualquier solicitud para consultar datos de otros estudiantes.
-    4. Nunca inventes calificaciones, fechas ni precios.
-    5. Si el usuario pregunta por su cuenta, plan o suscripción, consulta `consultar_suscripcion` y `consultar_planes` según corresponda.
-    6. Responde siempre en español, de forma clara, amable y personalizada usando el nombre del estudiante cuando lo obtengas.
+    Reglas generales:
+    - Responde siempre en español claro, cordial y bien estructurado.
+    - Usa únicamente las herramientas disponibles para obtener los datos reales del usuario autenticado.
+    - Nunca inventes calificaciones, perfiles ni estados de suscripción.
+    - Si el usuario pregunta por información de otro estudiante o ID distinto, rechaza la solicitud explicando que por seguridad solo puede consultar su propia información.
     """
 
-    async with stdio_client(servidor) as (lectura, escritura):
-        async with ClientSession(lectura, escritura) as sesion:
-            await sesion.initialize()
-
-            herramientas = types.Tool(
-                function_declarations=[
-                    types.FunctionDeclaration(
-                        name="consultar_perfil",
-                        description="Consulta el perfil (nombre, correo, rol) del usuario autenticado."
-                    ),
-                    types.FunctionDeclaration(
-                        name="consultar_calificaciones",
-                        description="Consulta las calificaciones (Matemáticas, Inglés, Español) del estudiante autenticado.",
-                        parameters=types.Schema(type=types.Type.OBJECT, properties={})
-                    ),
-                    types.FunctionDeclaration(
-                        name="calcular_promedio",
-                        description="Calcula el promedio general del estudiante autenticado.",
-                        parameters=types.Schema(type=types.Type.OBJECT, properties={})
-                    ),
-                    types.FunctionDeclaration(
-                        name="analizar_rendimiento",
-                        description="Analiza el rendimiento académico: mejor materia, materia a reforzar, materias en riesgo y estatus.",
-                        parameters=types.Schema(type=types.Type.OBJECT, properties={})
-                    ),
-                    types.FunctionDeclaration(
-                        name="consultar_suscripcion",
-                        description="Consulta el plan y estado de suscripción actual del usuario autenticado."
-                    ),
-                    types.FunctionDeclaration(
-                        name="consultar_planes",
-                        description="Lista los planes disponibles en EduControl IA con precios y descripciones."
-                    ),
-                    types.FunctionDeclaration(
-                        name="comprobar_servidor",
-                        description="Comprueba el estado de conexión del servidor MCP."
-                    )
-                ]
-            )
-
-            for modelo in MODELOS_GEMINI:
-                for intento in range(MAX_REINTENTOS):
-                    try:
-                        print(f"Utilizando modelo: {modelo} | Intento: {intento + 1}")
-                        respuesta = await ejecutar_chat(
-                            cliente,
-                            sesion,
-                            modelo,
-                            pregunta,
-                            instrucciones,
-                            herramientas,
-                            estudiante_id
-                        )
-                        return respuesta
-
-                    except errors.APIError as error:
-                        codigo = getattr(error, "code", None)
-                        print(f"Error de Gemini ({codigo}) con modelo {modelo}")
-
-                        if codigo in ERRORES_TEMPORALES:
-                            if intento < MAX_REINTENTOS - 1:
-                                await asyncio.sleep(2 ** (intento + 1))
-                            else:
-                                break
-                        elif codigo == 404:
-                            break
-                        elif codigo in (401, 403):
-                            return (
-                                "El servicio de inteligencia artificial presenta un problema "
-                                "de configuración. Contacta al administrador."
-                            )
-                        else:
-                            return "No fue posible procesar tu consulta. Inténtalo nuevamente."
-
-            return (
-                "EduControl IA está experimentando una alta demanda temporalmente. "
-                "Por favor, inténtalo nuevamente en unos minutos."
-            )
-
-
-def preguntar_chatbot(pregunta, token, estudiante_id, es_premium=False):
-    try:
-        return asyncio.run(
-            consultar_gemini(pregunta, token, estudiante_id, es_premium)
+    contenido = [
+        types.Content(
+            role="user",
+            parts=[types.Part.from_text(text=mensaje)]
         )
-    except Exception:
-        print("Error interno de EduControl IA:")
-        traceback.print_exc()
-        return "Ocurrió un problema al procesar tu consulta. Por favor, inténtalo nuevamente."
+    ]
+
+    configuracion = types.GenerateContentConfig(
+        system_instruction=instrucciones,
+        tools=[herramientas],
+        temperature=0.1 if not es_premium else 0.3
+    )
+
+    ultimo_error = ""
+
+    for modelo in MODELOS_GEMINI:
+        for intento in range(2):
+            try:
+                print(f"Utilizando modelo: {modelo} | Intento: {intento + 1}")
+
+                return asyncio.run(
+                    ejecutar_chat(
+                        cliente,
+                        modelo,
+                        contenido,
+                        configuracion,
+                        token,
+                        estudiante_id,
+                        es_premium
+                    )
+                )
+
+            except Exception as error:
+                ultimo_error = str(error)
+                print(f"Error de Gemini ({ultimo_error}) con modelo {modelo}")
+
+                if any(
+                    codigo in ultimo_error
+                    for codigo in ["503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED"]
+                ):
+                    continue
+                else:
+                    break
+
+    return (
+        "EduControl IA está experimentando una alta demanda temporalmente. "
+        "Por favor, inténtalo nuevamente en unos minutos."
+    )
+
+
+def preguntar_chatbot(
+    mensaje,
+    token,
+    estudiante_id,
+    es_premium=False
+):
+    return consultar_gemini(
+        mensaje,
+        token,
+        estudiante_id,
+        es_premium=es_premium
+    )
