@@ -1,8 +1,9 @@
-
 import os
+import sqlite3
 import traceback
 import streamlit as st
 
+from pathlib import Path
 from html import escape
 from datetime import datetime, timezone
 from dotenv import load_dotenv
@@ -10,9 +11,30 @@ from autenticacion import iniciar_sesion, cerrar_sesion
 from cliente_mcp import preguntar_chatbot
 from pagos import crear_sesion_pago
 from suscripciones import registrar_suscripcion
+from crear_bd import inicializar_bd
 
 
 load_dotenv()
+
+# Verificar que escuela.db exista y tenga la tabla 'estudiantes' poblada
+RUTA_BD = Path(__file__).resolve().parent / "escuela.db"
+necesita_bd = not RUTA_BD.exists() or RUTA_BD.stat().st_size == 0
+
+if not necesita_bd:
+    try:
+        with sqlite3.connect(RUTA_BD) as con:
+            cur = con.cursor()
+            cur.execute("SELECT COUNT(*) FROM estudiantes")
+            if cur.fetchone()[0] == 0:
+                necesita_bd = True
+    except Exception:
+        necesita_bd = True
+
+if necesita_bd:
+    try:
+        inicializar_bd()
+    except Exception:
+        traceback.print_exc()
 
 
 # ==========================================
@@ -308,7 +330,7 @@ with st.sidebar:
 - Consulta de calificaciones.
 - Promedio general y rendimiento.
 - Perfil académico y suscripción.
-- Recomendaciones personalizadas.
+- Recomendaciones personalizadas (Premium).
     """)
 
     st.divider()
@@ -376,10 +398,16 @@ with st.sidebar:
 # TARJETA DE BIENVENIDA
 # ==========================================
 
+mensaje_bienvenida = (
+    "Consulta tu información académica y recibe recomendaciones personalizadas con tu plan Premium."
+    if premium
+    else "Consulta tus calificaciones, promedio y perfil académico (activa Premium para desbloquear análisis y recomendaciones)."
+)
+
 st.markdown(f"""
 <div class="bienvenida">
 <h3>👋 ¡Bienvenido, {nombre}!</h3>
-<p>Consulta tu información académica y recibe recomendaciones para mejorar tu desempeño.</p>
+<p>{mensaje_bienvenida}</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -403,7 +431,8 @@ with col2:
         pregunta_rapida = "¿Cuál es mi promedio general?"
 
 with col3:
-    if st.button("📈 Rendimiento", key="recomendaciones"):
+    etiqueta_rendimiento = "📈 Rendimiento" if premium else "🔒 Rendimiento (Premium)"
+    if st.button(etiqueta_rendimiento, key="recomendaciones"):
         pregunta_rapida = "Analiza mi rendimiento académico, dime cuál es mi mejor materia, cuál debo reforzar y qué recomendaciones me das."
 
 with col4:
@@ -430,7 +459,7 @@ if not st.session_state["mensajes"]:
             "¡Hola! Soy **EduControl IA**, "
             "tu asistente académico inteligente. "
             "Puedo ayudarte a consultar tus calificaciones, "
-            "analizar tu rendimiento, revisar tu suscripción y mejorar tu desempeño."
+            "revisar tu perfil y consultar el estado de tu suscripción."
         )
 
 for mensaje in st.session_state["mensajes"]:
