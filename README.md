@@ -1,181 +1,184 @@
-# 🎓 EduControl IA
+🎓 EduControl IA
+🌐 Despliegue en producción
+URL pública de la aplicación: https://educontrol-qm2vyjcxsg8rmiytjq2vsg.streamlit.app
 
-## Descripción del proyecto
+Plataforma de despliegue: Streamlit Community Cloud (conectado directamente al repositorio en GitHub).
 
+Entorno de pagos: Stripe Checkout en modo de pruebas (test / sandbox), listo para migración a modo real (live).
+
+Nota para el evaluador: La base de datos local escuela.db se inicializa y puebla automáticamente en el servidor al arrancar la aplicación (crear_bd.py), mientras que la autenticación, perfiles y suscripciones operan en tiempo real contra Supabase PostgreSQL.
+
+Descripción del proyecto
 EduControl IA es un asistente académico inteligente que permite
 a los estudiantes consultar su información académica mediante
 inteligencia artificial y el protocolo MCP (Model Context Protocol).
 
-El sistema integra autenticación de usuarios, bases de datos,
-herramientas de consulta académica y una plataforma de pagos
-para la contratación de suscripciones Premium.
+El sistema integra autenticación de usuarios, dos bases de datos
+(SQLite y Supabase PostgreSQL), herramientas de consulta académica
+y una plataforma de pagos (Stripe) para la contratación y validación
+de suscripciones Premium.
 
-## Objetivo
-
+Objetivo
 Desarrollar un asistente académico inteligente que facilite
 el acceso a la información escolar, proporcionando consultas
 seguras, análisis del rendimiento y recomendaciones académicas
-mediante inteligencia artificial.
+mediante inteligencia artificial, con control de acceso diferenciado
+por nivel de suscripción.
 
-## Características implementadas
+Características implementadas
+Despliegue funcional en producción mediante Streamlit Community Cloud.
 
-- Autenticación de usuarios mediante Supabase Auth.
-- Inicio y cierre de sesión con protección por límite de intentos fallidos.
-- Consulta de calificaciones.
-- Cálculo del promedio general.
-- Análisis integral del rendimiento académico (mejor materia, área a reforzar y materias en riesgo).
-- Consulta del perfil académico.
-- Consulta del estado de suscripción y catálogo de planes disponibles.
-- Recomendaciones académicas personalizadas según el plan activo del estudiante.
-- Control de acceso por estudiante y validación de sesión.
-- Integración de 7 herramientas mediante MCP conectadas a SQLite y Supabase.
-- Modelo de inteligencia artificial de respaldo automático.
-- Manejo de errores y disponibilidad del servicio.
-- Interfaz gráfica desarrollada con Streamlit con botones de consulta rápida.
-- Integración de pagos mediante Stripe Checkout.
-- Contratación de suscripciones en un entorno de pruebas.
-- Verificación de pagos e identidad del comprador.
-- Registro de suscripciones en Supabase.
-- Visualización del estado de la suscripción.
+Autenticación de usuarios mediante Supabase Auth.
 
-## Tecnologías utilizadas
+Inicio y cierre de sesión con protección por límite de intentos fallidos (MAX_INTENTOS_LOGIN = 5).
 
-| Tecnología | Función |
-|---|---|
-| Python 3.15.2 | Lenguaje de programación |
-| Streamlit | Interfaz gráfica |
-| Google Gemini | Inteligencia artificial |
-| MCP | Comunicación con herramientas académicas |
-| Supabase Auth | Autenticación de usuarios |
-| Supabase PostgreSQL | Perfiles, planes y suscripciones |
-| SQLite | Información académica |
-| Stripe | Procesamiento de pagos y suscripciones |
-| Git | Control de versiones |
-| GitHub | Repositorio del proyecto |
+Consulta de calificaciones exactas (SQLite).
 
-## Arquitectura del sistema
+Cálculo del promedio general (SQLite).
 
-```mermaid
+Análisis integral del rendimiento académico (mejor materia, área a reforzar y materias en riesgo) exclusivo para Plan Premium.
+
+Consulta del perfil académico (Supabase).
+
+Consulta del estado de suscripción y catálogo de planes disponibles (Supabase).
+
+Diferenciación estricta entre Plan Gratuito (solo datos objetivos) y Plan Premium (análisis y recomendaciones personalizadas).
+
+Control de acceso por estudiante y validación de sesión en cada herramienta MCP.
+
+Integración de 7 herramientas mediante MCP conectadas a SQLite y Supabase.
+
+Modelo de inteligencia artificial de respaldo automático ante errores de disponibilidad.
+
+Interfaz gráfica desarrollada con Streamlit con botones de consulta rápida adaptados al plan activo.
+
+Integración de pagos mediante Stripe Checkout en entorno de pruebas (sandbox).
+
+Verificación de pagos, identidad del comprador y prevención de registros duplicados en Supabase.
+
+Tecnologías utilizadas
+Tecnología	Función
+Python 3.11 / 3.12	Lenguaje de programación (entorno de producción)
+Streamlit	Interfaz gráfica web y despliegue en Streamlit Community Cloud
+Google Gemini	Inteligencia artificial y procesamiento de lenguaje natural
+MCP (FastMCP)	Comunicación estructurada con herramientas académicas
+Supabase Auth	Autenticación de usuarios y emisión de tokens JWT
+Supabase PostgreSQL	Almacenamiento de perfiles, roles, planes y suscripciones
+SQLite	Almacenamiento de calificaciones académicas (escuela.db)
+Stripe	Procesamiento de pagos y suscripciones recurrentes
+Git / GitHub	Control de versiones y despliegue continuo
+Arquitectura del sistema
+Mermaid
 flowchart TD
-    A[Estudiante] --> B[Interfaz Streamlit]
+    A[Estudiante] --> B[Interfaz Streamlit en Producción]
     B --> C[Supabase Auth]
     B --> D[Cliente MCP]
     D <--> E[Google Gemini]
     D <--> F[Servidor MCP]
-    F --> G[SQLite]
+    F --> G[SQLite - escuela.db]
     F --> H[Supabase PostgreSQL]
     B --> I[Stripe Checkout]
     I --> J[Verificación del pago]
     J --> H
     B --> H
-```
+El estudiante inicia sesión mediante Supabase Auth y realiza consultas desde la interfaz de Streamlit.
 
-El estudiante inicia sesión mediante Supabase Auth y realiza
-consultas desde la interfaz de Streamlit.
+El cliente MCP establece la comunicación entre Gemini y el servidor MCP, inyectando el token autorizado del estudiante (EDUCONTROL_ACCESS_TOKEN), su estudiante_id y el estado real de suscripción (Gratuito o Premium) para consultar información académica almacenada en SQLite y datos de suscripción en Supabase.
 
-El cliente MCP establece la comunicación entre Gemini y el
-servidor MCP, inyectando el contexto autorizado del estudiante
-(`estudiante_id`, token de sesión y estado de suscripción) para
-consultar información académica almacenada en SQLite y datos
-de suscripción en Supabase.
+Stripe permite realizar pagos simulados para contratar el plan Premium. Al regresar de Stripe Checkout, el sistema verifica el session_id contra la API de Stripe antes de registrar la suscripción en Supabase.
 
-Supabase almacena los perfiles, planes y suscripciones.
+Herramientas MCP
+El servidor MCP cuenta con 7 herramientas conectadas a las dos bases de datos del sistema (SQLite y Supabase):
 
-Stripe permite realizar pagos simulados para contratar el
-plan Premium. Los pagos son verificados antes de registrar
-la suscripción correspondiente en Supabase.
+Herramienta	Base de datos	Acceso por plan	Descripción
+comprobar_servidor	Sistema MCP	Gratuito / Premium	Comprueba la disponibilidad del servidor MCP.
+consultar_perfil	Supabase	Gratuito / Premium	Consulta la información del perfil académico del usuario autenticado.
+consultar_calificaciones	SQLite	Gratuito / Premium	Obtiene las calificaciones (Matemáticas, Inglés, Español) del estudiante autorizado.
+calcular_promedio	SQLite	Gratuito / Premium	Calcula el promedio general del estudiante.
+analizar_rendimiento	SQLite	Solo Premium	Analiza fortalezas, materia a reforzar, materias en riesgo y estatus académico.
+consultar_suscripcion	Supabase	Gratuito / Premium	Consulta el plan activo (Gratuito o Premium), estado y vencimiento.
+consultar_planes	Supabase	Gratuito / Premium	Lista los planes y precios disponibles en EduControl IA.
+Todas las herramientas validan la sesión activa mediante Supabase Auth (get_user) y comprueban que el estudiante_id coincida con el usuario autenticado para impedir el acceso a datos de terceros.
 
-## Herramientas MCP
+Bases de datos
+SQLite
+Almacena la información académica utilizada por el asistente, incluyendo los registros de estudiantes y sus calificaciones. En el entorno de producción se inicializa automáticamente mediante crear_bd.py si el archivo escuela.db no existe.
 
-El servidor MCP cuenta con **7 herramientas** conectadas a las dos bases de datos del sistema (`SQLite` y `Supabase`):
+Archivo de base de datos: escuela.db
 
-| Herramienta | Base de datos | Descripción |
-|---|---|---|
-| `comprobar_servidor` | Sistema MCP | Comprueba la disponibilidad del servidor MCP. |
-| `consultar_perfil` | Supabase | Consulta la información del perfil académico del usuario autenticado. |
-| `consultar_calificaciones` | SQLite | Obtiene las calificaciones del estudiante autorizado. |
-| `calcular_promedio` | SQLite | Calcula el promedio general del estudiante. |
-| `analizar_rendimiento` | SQLite | Analiza fortalezas, materia a reforzar, materias en riesgo y estatus académico. |
-| `consultar_suscripcion` | Supabase | Consulta el plan activo (`Gratuito` o `Premium`), estado y vencimiento. |
-| `consultar_planes` | Supabase | Lista los planes y precios disponibles en EduControl IA. |
+Supabase PostgreSQL
+Almacena la información relacionada con los usuarios, roles y suscripciones del sistema:
 
-Las herramientas académicas y de suscripción cuentan con validaciones de
-identidad y permisos para evitar consultas sin sesión activa o de otros estudiantes.
+perfiles: datos del usuario, rol (estudiante) y vinculación con estudiante_id.
 
-## Bases de datos
+planes: catálogo de planes disponibles (Gratuito y Premium).
 
-### SQLite
+suscripciones: historial y estado de las suscripciones activas de cada usuario.
 
-Almacena la información académica utilizada por el asistente,
-incluyendo estudiantes y calificaciones.
+Modelos de inteligencia artificial
+Modelo principal: gemini-3.5-flash-lite.
 
-Archivo de base de datos:
+Modelos de respaldo: gemini-3.5-flash, gemini-2.5-flash, gemini-2.0-flash.
 
-`escuela.db`
+El sistema conmuta automáticamente al siguiente modelo de respaldo cuando ocurre un error de disponibilidad (503 UNAVAILABLE) o límite de cuota (429 RESOURCE_EXHAUSTED).
 
-### Supabase PostgreSQL
+Planes de suscripción
+Plan	Precio	Alcance funcional
+Gratuito	$0.00 MXN	Consulta de calificaciones exactas, promedio general numérico, perfil académico y catálogo de planes. Bloquea análisis de rendimiento y recomendaciones personalizadas.
+Premium	$49.00 MXN / mes	Incluye todas las funciones básicas más la herramienta analizar_rendimiento y recomendaciones personalizadas de estudio generadas por IA.
+Integración con Stripe (Modo Pruebas / Sandbox)
+La plataforma utiliza Stripe Checkout en un entorno de pruebas (sandbox) sin cargos reales:
 
-Almacena la información relacionada con los usuarios y
-las suscripciones del sistema.
+El estudiante inicia sesión en EduControl IA.
 
-Tablas principales:
+Selecciona 💳 Contratar Premium en el menú lateral y hace clic en Continuar al pago.
 
-- `perfiles`: información y roles de los usuarios.
-- `planes`: catálogo de planes disponibles.
-- `suscripciones`: registro y estado de las suscripciones.
+El sistema genera una sesión de Stripe Checkout (mode="subscription") vinculada al correo y estudiante_id del usuario.
 
-## Modelos de inteligencia artificial
+El estudiante completa el pago con tarjeta de prueba.
 
-- Modelo principal: `gemini-3.5-flash-lite`.
-- Modelos de respaldo: `gemini-3.5-flash`, `gemini-2.5-flash`, `gemini-2.0-flash`.
+Stripe redirige al estudiante a [https://educontrol-qm2vyjcxsg8rmiytjq2vsg.streamlit.app/?pago=exitoso&session_id=](https://educontrol-qm2vyjcxsg8rmiytjq2vsg.streamlit.app/?pago=exitoso&session_id=){CHECKOUT_SESSION_ID}.
 
-El sistema utiliza un modelo alternativo cuando el modelo
-principal presenta determinados errores de disponibilidad.
+El sistema verifica el estado paid de la sesión en Stripe y valida la identidad del comprador.
 
-## Planes de suscripción
+La suscripción se registra en Supabase y desbloquea inmediatamente las funciones Premium.
 
-| Plan | Precio | Descripción |
-|---|---|---|
-| Gratuito | $0.00 MXN | Consultas académicas básicas |
-| Premium | $49.00 MXN al mes | Análisis y recomendaciones avanzadas |
+Datos para realizar un pago de prueba
+Campo	Valor
+Número de tarjeta	4242 4242 4242 4242
+Fecha de vencimiento	12/30
+Código de seguridad (CVC)	123
+Titular	Estudiante de prueba
+País	México
+Configuración del proveedor real de pagos (Stripe Live / Producción)
+Para migrar EduControl IA del entorno de pruebas (sandbox) a cobros reales en producción con Stripe Live, se deben realizar los siguientes pasos sin modificar la arquitectura del sistema:
 
-El chatbot recibe el estado real de la suscripción del estudiante
-(`Gratuito` o `Premium`) mediante contexto autorizado y herramientas MCP.
+Activación de la cuenta comercial en Stripe:
 
-## Integración con Stripe
+Completar la verificación de identidad, datos fiscales y cuenta bancaria receptora en el panel de Stripe (Dashboard → Activate payments).
 
-La plataforma utiliza Stripe Checkout en un entorno de
-pruebas (sandbox).
+Creación del producto y precio en modo Live:
 
-El flujo de contratación es el siguiente:
+Desactivar el interruptor Test mode en el panel de Stripe.
 
-1. El estudiante inicia sesión en EduControl IA.
-2. Selecciona la opción Contratar Premium.
-3. El sistema genera una sesión de pago en Stripe.
-4. El estudiante completa un pago simulado.
-5. Stripe redirige al estudiante a EduControl IA.
-6. El sistema verifica el pago y la identidad del comprador.
-7. La suscripción se registra en Supabase.
-8. La interfaz y el asistente reflejan el estado activo de la suscripción.
+Crear el producto EduControl IA Premium con cobro recurrente mensual de $49.00 MXN y copiar su nuevo identificador (price_... de producción).
 
-No se realizan cargos con dinero real.
+Actualización de credenciales en los secretos del servidor (Secrets / .env):
 
-### Datos para realizar un pago de prueba
+Sustituir la clave secreta de pruebas (sk_test_...) por la clave secreta real (sk_live_...) en STRIPE_SECRET_KEY.
 
-| Campo | Valor |
-|---|---|
-| Número de tarjeta | 4242 4242 4242 4242 |
-| Fecha de vencimiento | 12/30 |
-| Código de seguridad | 123 |
-| Titular | Estudiante de prueba |
-| País | México |
+Actualizar STRIPE_PRICE_ID con el ID del precio creado en modo Live.
 
-Estos datos deben utilizarse exclusivamente en el entorno
-de pruebas de Stripe.
+Configurar URL_APP con el dominio HTTPS definitivo de producción ([https://educontrol-qm2vyjcxsg8rmiytjq2vsg.streamlit.app](https://educontrol-qm2vyjcxsg8rmiytjq2vsg.streamlit.app)).
 
-## Estructura del proyecto
+Configuración de Webhooks en producción (STRIPE_WEBHOOK_SECRET):
 
-```text
+Registrar un endpoint HTTPS en Developers → Webhooks de Stripe escuchando los eventos checkout.session.completed, invoice.paid y customer.subscription.deleted para renovar o cancelar automáticamente el campo estado y fecha_vencimiento en Supabase sin depender únicamente de la redirección del navegador.
+
+Guardar el secreto de firma del webhook (whsec_...) en la variable STRIPE_WEBHOOK_SECRET y validar la firma criptográfica (stripe.Webhook.construct_event) además de comprobar session.livemode == True.
+
+Estructura del proyecto
+Plaintext
 EduControl-IA/
 ├── app.py
 ├── autenticacion.py
@@ -199,255 +202,111 @@ EduControl-IA/
 ├── .env.example
 ├── .gitignore
 └── README.md
-```
-
-## Instalación
-
-### 1. Clonar el repositorio
-
-Clonar el repositorio desde GitHub y abrir la carpeta
-EduControl-IA en Visual Studio Code.
-
-### 2. Crear el entorno virtual
-
-```powershell
-python -m venv .venv
-```
-
-### 3. Activar el entorno virtual en Windows
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-### 4. Instalar las dependencias
-
-```powershell
+Instalación y ejecución local
+1. Clonar el repositorio
+PowerShell
+git clone https://github.com/mardosanz-dev/EduControl-IA.git
+cd EduControl-IA
+2. Crear y activar el entorno virtual
+PowerShell
+python -m venv venv
+venv\Scripts\activate
+3. Instalar las dependencias
+PowerShell
 python -m pip install -r requirements.txt
-```
+4. Configurar las variables de entorno
+Crear una copia de .env.example llamada .env y completar las credenciales:
 
-### 5. Configurar las variables de entorno
-
-Crear una copia del archivo `.env.example` con el nombre `.env`.
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Completar las siguientes variables:
-
-```dotenv
+Fragmento de código
 GEMINI_API_KEY=
 SUPABASE_URL=
 SUPABASE_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
 STRIPE_PRICE_ID=
 URL_APP=http://localhost:8501
-```
+Variable	Descripción
+GEMINI_API_KEY	Clave de acceso a Google Gemini
+SUPABASE_URL	URL del proyecto Supabase
+SUPABASE_KEY	Clave pública de Supabase
+SUPABASE_SERVICE_ROLE_KEY	Clave administrativa de uso exclusivo del servidor
+STRIPE_SECRET_KEY	Clave secreta de Stripe (sk_test_... en pruebas o sk_live_... en producción)
+STRIPE_WEBHOOK_SECRET	Secreto de firma de webhooks de Stripe (whsec_...)
+STRIPE_PRICE_ID	Identificador del precio recurrente del plan Premium (price_...)
+URL_APP	URL base de la aplicación para redirecciones de Stripe http://localhost:8501 en local o [https://educontrol-qm2vyjcxsg8rmiytjq2vsg.streamlit.app]
+5. Preparar Supabase
+Abrir el SQL Editor de Supabase y ejecutar el contenido de supabase_schema.sql.
 
-| Variable | Descripción |
-|---|---|
-| GEMINI_API_KEY | Clave de acceso a Google Gemini |
-| SUPABASE_URL | URL del proyecto Supabase |
-| SUPABASE_KEY | Clave pública de Supabase |
-| SUPABASE_SERVICE_ROLE_KEY | Clave administrativa de uso exclusivo del servidor |
-| STRIPE_SECRET_KEY | Clave secreta de Stripe en modo de prueba |
-| STRIPE_PRICE_ID | Identificador del precio del plan Premium |
-| URL_APP | URL base de la aplicación para redirecciones de Stripe (por defecto `http://localhost:8501`) |
+Crear los usuarios de prueba en Supabase Auth y vincular sus perfiles con los estudiante_id correspondientes.
 
-Las credenciales deben obtenerse de los servicios
-correspondientes y mantenerse fuera del repositorio.
-
-La clave administrativa de Supabase nunca debe exponerse
-al navegador ni utilizarse como clave del cliente normal.
-
-### 6. Preparar Supabase
-
-Para ejecutar el sistema se requiere un proyecto Supabase
-previamente configurado con:
-
-- Autenticación mediante correo electrónico y contraseña.
-- Usuarios de prueba.
-- Tabla de perfiles.
-- Tabla de planes.
-- Tabla de suscripciones.
-- Políticas de seguridad RLS.
-- Permisos correspondientes para las operaciones del servidor.
-
-El evaluador deberá utilizar un entorno autorizado o
-configurar su propio proyecto con la estructura requerida.
-
-La estructura de la base de datos se encuentra disponible
-en el archivo `supabase_schema.sql`.
-
-Para configurar un proyecto nuevo de Supabase:
-
-1. Abrir el SQL Editor de Supabase.
-2. Copiar el contenido de `supabase_schema.sql`.
-3. Ejecutar el script.
-4. Crear los usuarios de prueba mediante Supabase Auth.
-5. Registrar sus perfiles y asociarlos con los
-   identificadores de estudiantes de SQLite.
-
-El archivo SQL no contiene credenciales ni datos
-personales de los usuarios.
-
-### 7. Configurar Stripe
-
-Se requiere una cuenta de Stripe en modo de prueba con
-un producto configurado de la siguiente manera:
-
-- Producto: EduControl IA Premium.
-- Precio: $49.00 MXN.
-- Tipo de cobro: recurrente.
-- Periodicidad: mensual.
-
-### 8. Crear la base de datos local
-
-```powershell
+6. Crear la base de datos local y ejecutar
+PowerShell
 python crear_bd.py
-```
+streamlit run app.py
+Abrir en el navegador: http://localhost:8501
 
-### 9. Ejecutar la aplicación
+Seguridad
+Autenticación mediante Supabase Auth con protección contra fuerza bruta (MAX_INTENTOS_LOGIN = 5).
 
-```powershell
-python -m streamlit run app.py
-```
+Validación de identidad y rol del estudiante tanto en la interfaz como dentro de cada herramienta del servidor MCP.
 
-Abrir la siguiente dirección en el navegador:
+Políticas Row Level Security (RLS) en Supabase.
 
-http://localhost:8501
+Bloqueo estricto de funciones Premium (analizar_rendimiento y recomendaciones) para usuarios en Plan Gratuito.
 
-## Seguridad
+Verificación del estado del pago mediante la API de Stripe, validación de correo e identificador del estudiante y prevención de registros duplicados.
 
-El sistema incorpora las siguientes medidas de seguridad:
+Gestión de credenciales mediante .env en local y Secrets cifrados en Streamlit Community Cloud.
 
-- Autenticación mediante Supabase Auth.
-- Protección contra intentos fallidos repetidos en el inicio de sesión (`MAX_INTENTOS_LOGIN = 5`).
-- Validación de identidad y rol del estudiante.
-- Restricción de acceso a información académica ajena.
-- Políticas Row Level Security (RLS) en Supabase.
-- Verificación del estado del pago mediante la API de Stripe.
-- Validación del correo y del identificador del estudiante.
-- Validación del producto y precio contratado.
-- Validación del estado de la suscripción.
-- Protección de credenciales mediante variables de entorno.
-- Ocultamiento de errores internos del servidor en la interfaz de autenticación.
-- Uso exclusivo del entorno de pruebas para los pagos.
-
-Los archivos con credenciales y los entornos virtuales
-no deben incluirse en el repositorio.
-
-## Pruebas realizadas
-
-| Prueba | Resultado |
-|---|---|
-| Inicio de sesión válido y bloqueo por intentos fallidos | Exitosa |
-| Conexión con Supabase | Exitosa |
-| Conexión con Gemini | Exitosa |
-| Funcionamiento del modelo de respaldo | Exitosa |
-| Comunicación con el servidor MCP (7 herramientas) | Exitosa |
-| Consulta de calificaciones | Exitosa |
-| Cálculo del promedio | Exitosa |
-| Análisis integral de rendimiento académico | Exitosa |
-| Consulta del perfil | Exitosa |
-| Consulta de suscripción activa y catálogo de planes | Exitosa |
-| Recomendaciones académicas contextualizadas | Exitosa |
-| Restricción de información de otros estudiantes | Exitosa |
-| Conexión con Stripe | Exitosa |
-| Generación de sesión de pago | Exitosa |
-| Pago simulado | Exitosa |
-| Verificación de pago completado | Exitosa |
-| Rechazo de pago no completado | Exitosa |
-| Registro de suscripción en Supabase | Exitosa |
-| Prevención de registros duplicados | Exitosa |
-| Visualización de suscripción activa | Exitosa |
-| Funcionamiento del chatbot después de integrar Stripe | Exitosa |
-
-## Ejecución de pruebas
-
-### Prueba integral del Avance 3 (7 herramientas MCP, seguridad y bases de datos)
-
-```powershell
+Pruebas realizadas
+Prueba	Resultado
+Inicio de sesión válido y bloqueo por intentos fallidos	Exitosa
+Conexión con Supabase y SQLite en entorno local y producción	Exitosa
+Conexión con Gemini y conmutación automática a modelos de respaldo	Exitosa
+Comunicación con el servidor MCP (7 herramientas)	Exitosa
+Consulta de calificaciones y cálculo de promedio general	Exitosa
+Bloqueo de análisis y consejos en Plan Gratuito	Exitosa
+Desbloqueo de análisis integral y recomendaciones en Plan Premium	Exitosa
+Restricción de acceso a información de otros estudiantes	Exitosa
+Generación de sesión de pago en Stripe Checkout	Exitosa
+Pago simulado y redirección a URL de producción	Exitosa
+Verificación de pago, prevención de duplicados y registro en Supabase	Exitosa
+Despliegue funcional en Streamlit Community Cloud	Exitosa
+Ejecución de pruebas automatizadas
+PowerShell
 python prueba_avance3.py
-```
-
-### Inteligencia artificial
-
-```powershell
 python prueba_gemini.py
-```
-
-### Autenticación
-
-```powershell
 python prueba_login.py
-```
-
-### Comunicación MCP y Supabase
-
-```powershell
 python prueba_mcp_supabase.py
-```
-
-### Generación de sesión de pago
-
-```powershell
 python prueba_stripe.py
-```
-
-### Verificación de pago
-
-```powershell
 python prueba_verificar_pago.py
-```
-
-### Registro de suscripción
-
-```powershell
 python prueba_suscripcion.py
-```
+Estado del proyecto
+Avance 2
+[x] Aplicación parcialmente funcional con autenticación, dos bases de datos, herramientas MCP, Gemini y pagos en sandbox.
 
-Las pruebas requieren credenciales válidas y, según el
-caso, un usuario de prueba o una sesión de Stripe.
+Avance 3
+[x] Servidor MCP ampliado a 7 herramientas, contexto autorizado por usuario, refuerzo de seguridad y pruebas integrales (prueba_avance3.py).
 
-## Estado del proyecto
+Entrega Final
+[x] Despliegue en producción en Streamlit Community Cloud ([https://educontrol-qm2vyjcxsg8rmiytjq2vsg.streamlit.app/](https://educontrol-qm2vyjcxsg8rmiytjq2vsg.streamlit.app/)).
 
-### Avance 2
+[x] Auto-inicialización de escuela.db en servidor remoto.
 
-- [x] Aplicación parcialmente funcional.
-- [x] Autenticación de usuarios.
-- [x] Conexión con dos bases de datos.
-- [x] Implementación de herramientas MCP.
-- [x] Integración de inteligencia artificial.
-- [x] Primer flujo funcional del chatbot.
-- [x] Integración de pagos en sandbox.
-- [x] Verificación de pagos.
-- [x] Registro de suscripciones.
-- [x] Visualización del plan contratado.
-- [x] Documentación inicial del proyecto.
+[x] Diferenciación estricta entre Plan Gratuito y Plan Premium.
 
-### Avance 3
+[x] Flujo completo de pago y validación de suscripción en producción (modo prueba).
 
-- [x] Servidor MCP ampliado a 7 herramientas conectadas a SQLite y Supabase.
-- [x] Chatbot con contexto autorizado del usuario y estado de suscripción.
-- [x] Interfaz actualizada con consultas rápidas de rendimiento, perfil y suscripción.
-- [x] Refuerzo de seguridad básica en autenticación y control de acceso MCP.
-- [x] Script automatizado de pruebas integrales (`prueba_avance3.py`).
-- [x] Documentación actualizada del proyecto y evidencias de ejecución.
+[x] Documentación de migración a Stripe Live (producción real) y evidencias finales.
 
-## Integrantes
+Integrantes
+Mauricio Ontiveros Ornelas.
 
-- Mauricio Ontiveros Ornelas.
-- Jair Mardoqueo Sanchez Villa.
+Jair Mardoqueo Sanchez Villa.
 
-## Versión
+Versión
+2.0.0 - Entrega Final
 
-1.1.0 - Avance 3
-
-## Aviso
-
-EduControl IA es un proyecto desarrollado con fines
-académicos. La integración de pagos funciona exclusivamente
-en un entorno de pruebas y no realiza cobros reales.
+Aviso
+EduControl IA es un proyecto desarrollado con fines académicos. La integración de pagos opera actualmente en el entorno de pruebas (sandbox) de Stripe y no realiza cargos con dinero real.
